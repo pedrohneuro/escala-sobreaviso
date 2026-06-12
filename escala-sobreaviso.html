@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Escala de Sobreaviso Vitória</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+<style>
+:root{--bg:#0F172A;--card:#1E293B;--border:#334155;--text:#F1F5F9;--muted:#94A3B8;--accent:#6366f1;}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;}
+
+/* SETUP WIZARD */
+#setup-overlay{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:300;display:flex;align-items:center;justify-content:center;padding:16px;}
+#setup-overlay.hidden{display:none;}
+.setup-box{background:#1a2744;border:1px solid var(--border);border-radius:16px;width:540px;max-width:100%;overflow:hidden;}
+.setup-head{padding:22px 24px 16px;border-bottom:1px solid var(--border);}
+.setup-head h2{font-size:18px;font-weight:800;margin-bottom:4px;}
+.setup-head p{font-size:13px;color:var(--muted);line-height:1.5;}
+.setup-body{padding:20px 24px;}
+.setup-step{margin-bottom:16px;padding:14px 16px;background:rgba(255,255,255,.04);border-radius:10px;border:1px solid var(--border);}
+.setup-step-num{font-size:10px;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px;}
+.setup-step p{font-size:13px;color:var(--muted);line-height:1.6;}
+.setup-step a{color:#60a5fa;text-decoration:none;}
+.setup-step code{background:#0F172A;padding:2px 6px;border-radius:4px;font-size:12px;color:#a78bfa;}
+.setup-fields{display:flex;flex-direction:column;gap:8px;margin-top:10px;}
+.setup-field label{font-size:11px;font-weight:600;color:var(--muted);display:block;margin-bottom:3px;}
+.setup-field input{width:100%;background:#0F172A;border:1px solid var(--border);border-radius:7px;padding:8px 11px;color:var(--text);font-size:12px;font-family:monospace;outline:none;}
+.setup-field input:focus{border-color:var(--accent);}
+.setup-foot{padding:14px 24px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px;}
+.setup-err{font-size:12px;color:#f87171;flex:1;}
+.btn-primary{background:var(--accent);border:none;color:#fff;padding:9px 20px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:700;transition:background .15s;}
+.btn-primary:hover{background:#4f46e5;}
+.btn-link{background:none;border:none;color:var(--muted);font-size:12px;cursor:pointer;padding:4px;}
+.btn-link:hover{color:var(--text);}
+
+/* SYNC BADGE */
+#sync-badge{display:inline-flex;align-items:center;gap:5px;font-size:11px;padding:4px 10px;border-radius:20px;font-weight:600;transition:all .3s;}
+#sync-badge.online{background:#10b98122;color:#34d399;border:1px solid #10b98144;}
+#sync-badge.offline{background:#ef444422;color:#f87171;border:1px solid #ef444444;}
+#sync-badge.connecting{background:#f59e0b22;color:#fbbf24;border:1px solid #f59e0b44;}
+.sync-dot{width:6px;height:6px;border-radius:50%;background:currentColor;}
+
+header{background:var(--card);border-bottom:1px solid var(--border);padding:11px 18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;}
+header h1{font-size:16px;font-weight:700;}
+header p{font-size:11px;color:var(--muted);margin-top:2px;}
+.header-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.month-nav{display:flex;align-items:center;gap:8px;}
+#month-label{font-size:15px;font-weight:700;min-width:185px;text-align:center;}
+.btn{background:var(--border);border:none;color:var(--text);padding:7px 13px;border-radius:7px;cursor:pointer;font-size:12px;font-weight:500;transition:background .15s;}
+.btn:hover{background:#475569;}
+.btn-danger{background:#7f1d1d44;color:#fca5a5;border:1px solid #7f1d1d;}
+.btn-danger:hover{background:#7f1d1d88;}
+
+.main{display:grid;grid-template-columns:1fr 265px;gap:14px;padding:14px 18px;max-width:1220px;margin:0 auto;}
+
+.cal-wrap{background:var(--card);border-radius:12px;overflow:hidden;border:1px solid var(--border);}
+.cal-head{display:grid;grid-template-columns:repeat(7,1fr);background:#080f1e;}
+.cal-head div{text-align:center;padding:9px 2px;font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.4px;text-transform:uppercase;}
+.cal-body{display:grid;grid-template-columns:repeat(7,1fr);}
+
+.cal-day{min-height:96px;border-right:1px solid var(--border);border-bottom:1px solid var(--border);padding:5px;position:relative;transition:background .1s;display:flex;flex-direction:column;}
+.cal-day.other-month{opacity:.15;pointer-events:none;}
+.cal-day.today{background:rgba(59,130,246,.08);}
+.cal-day.weekend-bg{background:rgba(255,255,255,.012);}
+.cal-day.drag-over{background:rgba(99,102,241,.2);outline:2px dashed #818cf8;outline-offset:-2px;}
+.cal-day.has-conflict{box-shadow:inset 0 0 0 2px #f59e0b;}
+
+.day-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;flex-shrink:0;}
+.day-num{font-size:12px;font-weight:600;color:var(--muted);}
+.cal-day.today .day-num{color:#60a5fa;}
+.day-edit-btn{width:18px;height:18px;border-radius:4px;border:none;background:rgba(255,255,255,.08);color:var(--muted);cursor:pointer;font-size:11px;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:background .15s,color .15s;line-height:1;}
+.day-edit-btn:hover{background:var(--accent);color:#fff;}
+.day-edit-btn.active{background:var(--accent)44;color:var(--accent);}
+
+.chip{border-radius:5px;padding:4px 6px;font-size:11px;font-weight:600;color:#fff;cursor:grab;user-select:none;display:flex;align-items:center;gap:3px;transition:opacity .15s,transform .1s;flex-shrink:0;}
+.chip:active{cursor:grabbing;transform:scale(.97);}
+.chip.dragging{opacity:.35;}
+.chip-name{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.chip-phone{font-size:11px;color:#fff;opacity:.9;margin-top:2px;padding-left:1px;font-weight:500;}
+
+.day-indicators{display:flex;align-items:center;gap:3px;margin-top:auto;padding-top:3px;flex-wrap:wrap;}
+.ind{font-size:9px;padding:1px 4px;border-radius:3px;font-weight:600;}
+.ind-override{background:#6366f122;color:#818cf8;border:1px solid #6366f144;}
+.ind-note{background:#0ea5e922;color:#38bdf8;border:1px solid #0ea5e944;}
+.ind-conflict{background:#f59e0b22;color:#fbbf24;border:1px solid #f59e0b44;}
+.ind-restrict{background:#ef444422;color:#f87171;border:1px solid #ef444444;}
+
+.sidebar{display:flex;flex-direction:column;gap:12px;}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:13px;}
+.card h3{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px;}
+.today-block{text-align:center;padding:4px 0;}
+.today-label{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px;}
+.today-name{font-size:18px;font-weight:800;margin-bottom:3px;line-height:1.2;}
+.today-phone{font-size:12px;color:var(--muted);}
+.today-tag{font-size:11px;margin-top:6px;padding:3px 11px;border-radius:20px;display:inline-block;font-weight:600;}
+.doc-row{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);}
+.doc-row:last-child{border-bottom:none;}
+.doc-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0;}
+.doc-info{flex:1;min-width:0;}
+.doc-name{font-size:12px;font-weight:600;}
+.doc-meta{font-size:10px;color:var(--muted);margin-top:1px;}
+.day-badge{display:inline-block;background:var(--border);font-size:9px;font-weight:700;padding:1px 5px;border-radius:4px;}
+.seq-item{display:flex;align-items:center;gap:7px;padding:5px 7px;border-radius:6px;background:rgba(255,255,255,.03);margin-bottom:4px;font-size:12px;}
+.seq-num{font-size:10px;font-weight:700;color:var(--muted);min-width:18px;}
+.mini-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:100;display:flex;align-items:center;justify-content:center;padding:16px;}
+.modal-overlay.hidden{display:none;}
+.modal-box{background:#1a2744;border:1px solid var(--border);border-radius:14px;width:380px;max-width:100%;overflow:hidden;}
+.modal-head{padding:18px 20px 14px;border-bottom:1px solid var(--border);}
+.modal-head h3{font-size:15px;font-weight:700;margin-bottom:2px;}
+.modal-head .modal-date{font-size:12px;color:var(--muted);}
+.tabs{display:flex;border-bottom:1px solid var(--border);}
+.tab{flex:1;padding:10px;text-align:center;font-size:12px;font-weight:600;color:var(--muted);cursor:pointer;border:none;background:none;transition:color .15s;border-bottom:2px solid transparent;margin-bottom:-1px;}
+.tab.active{color:var(--text);border-bottom-color:var(--accent);}
+.tab:hover:not(.active){color:var(--text);}
+.tab-content{display:none;padding:16px 20px;}
+.tab-content.active{display:block;}
+.restr-list{display:flex;flex-direction:column;gap:6px;}
+.restr-item{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:8px;background:rgba(255,255,255,.04);cursor:pointer;border:1px solid transparent;transition:border-color .15s,background .15s;}
+.restr-item:hover{background:rgba(255,255,255,.07);}
+.restr-item.on{border-color:#ef4444;background:#ef444411;}
+.restr-check{font-size:14px;width:20px;text-align:center;flex-shrink:0;}
+.restr-name{font-size:13px;font-weight:600;flex:1;}
+.restr-phone{font-size:10px;color:var(--muted);}
+.notes-area{width:100%;background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:8px;padding:10px;color:var(--text);font-size:13px;line-height:1.5;resize:vertical;min-height:100px;font-family:inherit;outline:none;}
+.notes-area:focus{border-color:var(--accent);}
+.notes-hint{font-size:11px;color:var(--muted);margin-top:6px;}
+.override-info{font-size:12px;color:var(--muted);margin-bottom:12px;line-height:1.6;}
+.modal-footer{padding:12px 20px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;}
+
+.toast{position:fixed;bottom:20px;right:20px;background:#1e293b;border:1px solid var(--border);border-radius:10px;padding:9px 15px;font-size:13px;z-index:200;opacity:0;transform:translateY(8px);transition:opacity .25s,transform .25s;pointer-events:none;}
+.toast.show{opacity:1;transform:translateY(0);}
+
+@media(max-width:900px){.main{grid-template-columns:1fr;}}
+@media(max-width:560px){.cal-day{min-height:72px;}.chip{font-size:9px;padding:3px 4px;}.chip-phone{display:none;}}
+</style>
+</head>
+<body>
+
+<!-- SETUP WIZARD -->
+<div id="setup-overlay" class="hidden">
+  <div class="setup-box">
+    <div class="setup-head">
+      <h2>🔥 Configurar sincronização</h2>
+      <p>Para que todos vejam as edições em tempo real, conecte ao Firebase (gratuito). Faça isso uma vez — depois é automático.</p>
+    </div>
+    <div class="setup-body">
+      <div class="setup-step">
+        <div class="setup-step-num">Passo 1</div>
+        <p>Acesse <a href="https://console.firebase.google.com" target="_blank">console.firebase.google.com</a> e clique em <strong>"Adicionar projeto"</strong>. Dê um nome (ex: <code>escala-vitoria</code>) e conclua.</p>
+      </div>
+      <div class="setup-step">
+        <div class="setup-step-num">Passo 2</div>
+        <p>No menu lateral, clique em <strong>Realtime Database → Criar banco de dados</strong>. Escolha qualquer região e selecione <strong>"Iniciar no modo de teste"</strong>.</p>
+      </div>
+      <div class="setup-step">
+        <div class="setup-step-num">Passo 3</div>
+        <p>Volte à página inicial do projeto, clique no ícone <strong>&lt;/&gt; (Web)</strong>, registre o app com qualquer nome e copie as informações abaixo:</p>
+        <div class="setup-fields">
+          <div class="setup-field"><label>apiKey</label><input id="f-apiKey" placeholder="AIzaSy..."/></div>
+          <div class="setup-field"><label>authDomain</label><input id="f-authDomain" placeholder="seu-projeto.firebaseapp.com"/></div>
+          <div class="setup-field"><label>databaseURL</label><input id="f-databaseURL" placeholder="https://seu-projeto-default-rtdb.firebaseio.com"/></div>
+          <div class="setup-field"><label>projectId</label><input id="f-projectId" placeholder="seu-projeto"/></div>
+          <div class="setup-field"><label>storageBucket</label><input id="f-storageBucket" placeholder="seu-projeto.appspot.com"/></div>
+          <div class="setup-field"><label>messagingSenderId</label><input id="f-messagingSenderId" placeholder="123456789"/></div>
+          <div class="setup-field"><label>appId</label><input id="f-appId" placeholder="1:123456789:web:abc..."/></div>
+        </div>
+      </div>
+    </div>
+    <div class="setup-foot">
+      <span class="setup-err" id="setup-err"></span>
+      <button class="btn-link" onclick="useLocalStorage()">Usar sem sync por agora</button>
+      <button class="btn-primary" onclick="connectFirebase()">Conectar →</button>
+    </div>
+  </div>
+</div>
+
+<header>
+  <div>
+    <h1>🏥 Escala de Sobreaviso Vitória</h1>
+    <p>Arraste para trocar · ✏️ para restrições e recados</p>
+  </div>
+  <div class="header-right">
+    <div id="sync-badge" class="connecting"><span class="sync-dot"></span><span id="sync-label">Conectando...</span></div>
+    <button class="btn btn-danger" onclick="resetAll()">↺ Resetar trocas</button>
+    <div class="month-nav">
+      <button class="btn" onclick="changeMonth(-1)">← Anterior</button>
+      <div id="month-label"></div>
+      <button class="btn" onclick="changeMonth(1)">Próximo →</button>
+    </div>
+  </div>
+</header>
+
+<div class="main">
+  <div>
+    <div class="cal-wrap">
+      <div class="cal-head"><div>SEG</div><div>TER</div><div>QUA</div><div>QUI</div><div>SEX</div><div>SÁB</div><div>DOM</div></div>
+      <div class="cal-body" id="cal-body"></div>
+    </div>
+  </div>
+  <div class="sidebar">
+    <div class="card">
+      <div class="today-block">
+        <div class="today-label">⚡ Sobreaviso Hoje</div>
+        <div class="today-name" id="oc-name">—</div>
+        <div class="today-phone" id="oc-phone"></div>
+        <div class="today-tag" id="oc-type"></div>
+      </div>
+    </div>
+    <div class="card"><h3>Médicos</h3><div id="doc-list"></div></div>
+    <div class="card"><h3>Rodízio — Fins de Semana</h3><div id="weekend-seq"></div></div>
+    <div class="card">
+      <h3>Legenda</h3>
+      <div style="display:flex;flex-direction:column;gap:6px;font-size:11px;color:var(--muted);">
+        <div>🔀 Arraste o nome para trocar dias</div>
+        <div>✏️ Clique para restrições / recados</div>
+        <div><span class="ind ind-override">TROCA</span> Dia com troca manual</div>
+        <div><span class="ind ind-note">📝</span> Possui recado</div>
+        <div><span class="ind ind-conflict">⚠️</span> Restrição violada</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay hidden" id="modal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3 id="modal-title">Detalhes do dia</h3>
+      <div class="modal-date" id="modal-date"></div>
+    </div>
+    <div class="tabs">
+      <button class="tab active" onclick="switchTab('restrictions')">🚫 Restrições</button>
+      <button class="tab" onclick="switchTab('notes')">📝 Recado</button>
+      <button class="tab" onclick="switchTab('manage')">⚙️ Gerenciar</button>
+    </div>
+    <div class="tab-content active" id="tab-restrictions">
+      <p style="font-size:12px;color:var(--muted);margin-bottom:12px;">Marque quem <strong>NÃO pode</strong> cobrir este dia:</p>
+      <div class="restr-list" id="restr-list"></div>
+    </div>
+    <div class="tab-content" id="tab-notes">
+      <p style="font-size:12px;color:var(--muted);margin-bottom:10px;">Adicione um recado ou observação para este dia:</p>
+      <textarea class="notes-area" id="notes-input" placeholder="Ex: Dr. Haniel com plantão duplo. Confirmar cobertura antes das 18h..."></textarea>
+      <div class="notes-hint">Salvo automaticamente.</div>
+    </div>
+    <div class="tab-content" id="tab-manage">
+      <div class="override-info" id="manage-info"></div>
+      <div id="manage-actions" style="display:flex;flex-direction:column;gap:8px;"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal()">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const DOCS=[
+  {id:'matheus', name:'Matheus Morelli', phone:'11 99915-7497',   color:'#3B82F6',weekday:1},
+  {id:'leyzeane',name:'Leyzeane Marques',phone:'(11) 97670-3663', color:'#8B5CF6',weekday:2},
+  {id:'jose',    name:'José Ronaldo',    phone:'(37) 99136-2001', color:'#F59E0B',weekday:3},
+  {id:'haniel',  name:'Haniel',          phone:'27 99904-2636',   color:'#10B981',weekday:4},
+  {id:'pedro',   name:'Pedro Soto',      phone:'(11) 94454-3443', color:'#EF4444',weekday:5},
+];
+const WEEKEND_ORDER=['jose','pedro','haniel','matheus','leyzeane'];
+const WEEKEND_REF=new Date(2026,5,6);
+const MONTHS_PT=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+const WEEKDAYS_PT=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+
+let overrides={}, restrictions={}, notes={};
+let db=null, dbRef=null, saveTimer=null;
+let useLS=false;
+
+// ── Firebase helpers ────────────────────────────────────────────
+function toFbRestr(obj){
+  const r={};
+  Object.keys(obj).forEach(d=>{r[d]={};(obj[d]||[]).forEach(id=>r[d][id]=true);});
+  return r;
+}
+function fromFbRestr(obj){
+  const r={};
+  Object.keys(obj).forEach(d=>{r[d]=Object.keys(obj[d]||{});});
+  return r;
+}
+
+function setSyncStatus(s){
+  const badge=document.getElementById('sync-badge');
+  const label=document.getElementById('sync-label');
+  badge.className='';
+  if(s==='online'){badge.classList.add('online');label.textContent='Sincronizado ✓';}
+  else if(s==='offline'){badge.classList.add('offline');label.textContent='Sem conexão';}
+  else if(s==='local'){badge.classList.add('offline');label.textContent='Modo local';}
+  else{badge.classList.add('connecting');label.textContent='Conectando...';}
+}
+
+function scheduleSave(){
+  if(useLS){
+    localStorage.setItem('escala_overrides',JSON.stringify(overrides));
+    localStorage.setItem('escala_restrictions',JSON.stringify(restrictions));
+    localStorage.setItem('escala_notes',JSON.stringify(notes));
+    return;
+  }
+  if(!dbRef)return;
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(()=>{
+    dbRef.set({overrides,restrictions:toFbRestr(restrictions),notes})
+      .catch(e=>showToast('❌ Erro ao salvar: '+e.message));
+  },600);
+}
+
+function initFirebase(config){
+  try{
+    if(!firebase.apps.length)firebase.initializeApp(config);
+    db=firebase.database();
+    dbRef=db.ref('escala');
+    db.ref('.info/connected').on('value',snap=>{setSyncStatus(snap.val()?'online':'offline');});
+    dbRef.on('value',snap=>{
+      const data=snap.val()||{};
+      overrides=data.overrides||{};
+      restrictions=fromFbRestr(data.restrictions||{});
+      notes=data.notes||{};
+      render();
+    });
+    localStorage.setItem('escala_fb_config',JSON.stringify(config));
+    hideSetup();
+  }catch(e){
+    document.getElementById('setup-err').textContent='Erro: '+e.message;
+  }
+}
+
+function connectFirebase(){
+  const get=id=>document.getElementById(id).value.trim();
+  const config={
+    apiKey:get('f-apiKey'),
+    authDomain:get('f-authDomain'),
+    databaseURL:get('f-databaseURL'),
+    projectId:get('f-projectId'),
+    storageBucket:get('f-storageBucket'),
+    messagingSenderId:get('f-messagingSenderId'),
+    appId:get('f-appId'),
+  };
+  if(!config.apiKey||!config.databaseURL){
+    document.getElementById('setup-err').textContent='Preencha ao menos apiKey e databaseURL.';
+    return;
+  }
+  document.getElementById('setup-err').textContent='';
+  initFirebase(config);
+}
+
+function useLocalStorage(){
+  useLS=true;
+  try{overrides=JSON.parse(localStorage.getItem('escala_overrides')||'{}');}catch{overrides={};}
+  try{restrictions=JSON.parse(localStorage.getItem('escala_restrictions')||'{}');}catch{restrictions={};}
+  try{notes=JSON.parse(localStorage.getItem('escala_notes')||'{}');}catch{notes={};}
+  setSyncStatus('local');
+  hideSetup();
+  render();
+}
+
+function hideSetup(){document.getElementById('setup-overlay').classList.add('hidden');renderSidebar();render();}
+
+// Configuração Firebase — projeto Workflow clinica
+const FB_CONFIG={
+  apiKey:"AIzaSyARMAmj5Iz9DEy24YbNxPHkJ_z1iZJNVTA",
+  authDomain:"workflow-clinica.firebaseapp.com",
+  databaseURL:"https://workflow-clinica-default-rtdb.firebaseio.com",
+  projectId:"workflow-clinica",
+  storageBucket:"workflow-clinica.firebasestorage.app",
+  messagingSenderId:"573268146170",
+  appId:"1:573268146170:web:4b99effc451892b87dd643"
+};
+
+window.addEventListener('DOMContentLoaded',()=>{
+  initFirebase(FB_CONFIG);
+  renderSidebar();
+  render();
+});
+function showSetup(){/* não usado — config embutida */}
+
+// ── Core logic ──────────────────────────────────────────────────
+function dateKey(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
+function dateFromKey(k){return new Date(k+'T12:00:00');}
+
+function computedDoc(date){
+  const dow=date.getDay();
+  if(dow>=1&&dow<=5)return DOCS.find(d=>d.weekday===dow);
+  const sat=new Date(date);if(dow===0)sat.setDate(sat.getDate()-1);
+  const w=Math.round((sat-WEEKEND_REF)/(7*86400000));
+  const idx=((w%WEEKEND_ORDER.length)+WEEKEND_ORDER.length)%WEEKEND_ORDER.length;
+  return DOCS.find(d=>d.id===WEEKEND_ORDER[idx]);
+}
+function effectiveDoc(date){
+  const k=dateKey(date);
+  return overrides[k]?DOCS.find(d=>d.id===overrides[k]):computedDoc(date);
+}
+function hasConflict(date){
+  const doc=effectiveDoc(date);if(!doc)return false;
+  return(restrictions[dateKey(date)]||[]).includes(doc.id);
+}
+
+let curYear=new Date().getFullYear(),curMonth=new Date().getMonth();
+function changeMonth(d){curMonth+=d;if(curMonth>11){curMonth=0;curYear++;}if(curMonth<0){curMonth=11;curYear--;}render();}
+
+let dragSrc=null;
+function onDragStart(e,dStr,docId){dragSrc={dStr,docId};e.dataTransfer.effectAllowed='move';setTimeout(()=>e.target&&e.target.classList.add('dragging'),0);}
+function onDragEnd(e){e.target.classList.remove('dragging');}
+function onDragOver(e,cell){e.preventDefault();cell.classList.add('drag-over');}
+function onDragLeave(e,cell){cell.classList.remove('drag-over');}
+function onDrop(e,targetDStr){
+  e.preventDefault();e.currentTarget.classList.remove('drag-over');
+  if(!dragSrc||dragSrc.dStr===targetDStr){dragSrc=null;return;}
+  const srcDStr=dragSrc.dStr,srcId=dragSrc.docId;
+  const tDoc=effectiveDoc(dateFromKey(targetDStr));
+  overrides[targetDStr]=srcId;
+  if(tDoc)overrides[srcDStr]=tDoc.id;else delete overrides[srcDStr];
+  const cleanUp=(dStr)=>{const c=computedDoc(dateFromKey(dStr));if(c&&overrides[dStr]===c.id)delete overrides[dStr];};
+  cleanUp(targetDStr);cleanUp(srcDStr);
+  scheduleSave();render();showToast('🔀 Troca realizada');dragSrc=null;
+}
+
+let modalDStr=null,activeTab='restrictions';
+function openDayModal(dStr){
+  modalDStr=dStr;
+  const d=dateFromKey(dStr);
+  document.getElementById('modal-title').textContent=`${WEEKDAYS_PT[d.getDay()]}, ${d.getDate()} de ${MONTHS_PT[d.getMonth()]}`;
+  document.getElementById('modal-date').textContent=`${d.getFullYear()}`;
+  switchTab(activeTab);
+  document.getElementById('modal').classList.remove('hidden');
+}
+function switchTab(tab){
+  activeTab=tab;
+  document.querySelectorAll('.tab').forEach((t,i)=>{t.classList.toggle('active',['restrictions','notes','manage'][i]===tab);});
+  document.querySelectorAll('.tab-content').forEach(t=>t.classList.remove('active'));
+  document.getElementById('tab-'+tab).classList.add('active');
+  if(tab==='restrictions')renderRestrTab();
+  if(tab==='notes')renderNotesTab();
+  if(tab==='manage')renderManageTab();
+}
+function renderRestrTab(){
+  if(!modalDStr)return;
+  const restr=restrictions[modalDStr]||[];
+  document.getElementById('restr-list').innerHTML=DOCS.map(doc=>`
+    <div class="restr-item ${restr.includes(doc.id)?'on':''}" onclick="toggleRestr('${doc.id}')">
+      <span class="restr-check">${restr.includes(doc.id)?'🚫':'○'}</span>
+      <div style="flex:1"><div class="restr-name" style="color:${doc.color}">${doc.name}</div><div class="restr-phone">${doc.phone}</div></div>
+      <div class="mini-dot" style="background:${doc.color}"></div>
+    </div>`).join('');
+}
+function toggleRestr(docId){
+  if(!modalDStr)return;
+  const restr=restrictions[modalDStr]||[];
+  const i=restr.indexOf(docId);
+  if(i>=0)restr.splice(i,1);else restr.push(docId);
+  if(restr.length)restrictions[modalDStr]=restr;else delete restrictions[modalDStr];
+  scheduleSave();renderRestrTab();render();
+}
+function renderNotesTab(){if(!modalDStr)return;document.getElementById('notes-input').value=notes[modalDStr]||'';}
+function saveNote(){
+  if(!modalDStr)return;
+  const v=document.getElementById('notes-input').value.trim();
+  if(v)notes[modalDStr]=v;else delete notes[modalDStr];
+  scheduleSave();
+}
+function renderManageTab(){
+  if(!modalDStr)return;
+  const d=dateFromKey(modalDStr),orig=computedDoc(d),curr=effectiveDoc(d);
+  const isOver=!!overrides[modalDStr];
+  const restrList=(restrictions[modalDStr]||[]).map(id=>DOCS.find(d=>d.id===id)?.name).filter(Boolean);
+  const hasNote=!!(notes[modalDStr]||'').trim();
+  const conflict=hasConflict(d);
+  let info=`<b>Médico escalado:</b> ${curr?.name||'—'}<br>`;
+  if(isOver)info+=`<span style="color:#818cf8">↩ Troca manual (original: ${orig?.name||'—'})</span><br>`;
+  if(restrList.length)info+=`<span style="color:#f87171">🚫 Restrições: ${restrList.join(', ')}</span><br>`;
+  if(hasNote)info+=`<span style="color:#38bdf8">📝 Possui recado</span><br>`;
+  if(conflict)info+=`<span style="color:#fbbf24">⚠️ Restrição violada pelo médico atual</span><br>`;
+  if(!isOver&&!restrList.length&&!hasNote&&!conflict)info='<span style="color:var(--muted)">Nenhuma customização neste dia.</span>';
+  document.getElementById('manage-info').innerHTML=info;
+  let actions='';
+  if(isOver)actions+=`<button class="btn btn-danger" onclick="resetDay('${modalDStr}')">↩ Desfazer troca</button>`;
+  if(restrList.length)actions+=`<button class="btn btn-danger" onclick="clearRestr('${modalDStr}')">🗑️ Limpar restrições</button>`;
+  if(hasNote)actions+=`<button class="btn btn-danger" onclick="clearNote('${modalDStr}')">🗑️ Apagar recado</button>`;
+  document.getElementById('manage-actions').innerHTML=actions;
+}
+function resetDay(dStr){delete overrides[dStr];scheduleSave();showToast('↩ Troca desfeita');render();if(modalDStr===dStr)renderManageTab();}
+function clearRestr(dStr){delete restrictions[dStr];scheduleSave();showToast('🗑️ Restrições limpas');render();if(modalDStr===dStr){renderRestrTab();renderManageTab();}}
+function clearNote(dStr){delete notes[dStr];scheduleSave();showToast('🗑️ Recado apagado');render();if(modalDStr===dStr)renderManageTab();}
+function closeModal(){saveNote();render();document.getElementById('modal').classList.add('hidden');modalDStr=null;}
+document.getElementById('modal').addEventListener('click',e=>{if(e.target===document.getElementById('modal'))closeModal();});
+document.getElementById('notes-input').addEventListener('input',saveNote);
+
+function resetAll(){
+  if(!Object.keys(overrides).length){showToast('Nenhuma troca para resetar');return;}
+  if(!confirm('Desfazer TODAS as trocas manuais?'))return;
+  overrides={};scheduleSave();render();showToast('↺ Trocas resetadas');
+}
+
+let toastT;
+function showToast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),2400);}
+
+function render(){
+  document.getElementById('month-label').textContent=`${MONTHS_PT[curMonth]} ${curYear}`;
+  const body=document.getElementById('cal-body');body.innerHTML='';
+  const today=new Date();today.setHours(0,0,0,0);
+  const first=new Date(curYear,curMonth,1);
+  let sdow=first.getDay();sdow=sdow===0?6:sdow-1;
+  const dim=new Date(curYear,curMonth+1,0).getDate(),dip=new Date(curYear,curMonth,0).getDate();
+  let cells=[];
+  for(let i=sdow-1;i>=0;i--)cells.push({date:new Date(curYear,curMonth-1,dip-i),cur:false});
+  for(let i=1;i<=dim;i++)cells.push({date:new Date(curYear,curMonth,i),cur:true});
+  while(cells.length%7!==0)cells.push({date:new Date(curYear,curMonth+1,cells.length-dim-sdow+1),cur:false});
+
+  cells.forEach(({date,cur})=>{
+    const dow=date.getDay(),wknd=dow===0||dow===6;
+    const isToday=date.getTime()===today.getTime(),dStr=dateKey(date);
+    const doc=effectiveDoc(date),isOver=!!overrides[dStr];
+    const conflict=hasConflict(date),hasNote=cur&&!!(notes[dStr]||'').trim();
+    const restrCnt=cur?(restrictions[dStr]||[]).length:0;
+
+    const div=document.createElement('div');
+    div.className='cal-day'+(!cur?' other-month':'')+(isToday?' today':'')+(wknd?' weekend-bg':'')+(conflict?' has-conflict':'');
+    if(cur){
+      div.addEventListener('dragover',e=>onDragOver(e,div));
+      div.addEventListener('dragleave',e=>onDragLeave(e,div));
+      div.addEventListener('drop',e=>onDrop(e,dStr));
+    }
+    const hdr=document.createElement('div');hdr.className='day-header';
+    const numEl=document.createElement('span');numEl.className='day-num';numEl.textContent=date.getDate();hdr.appendChild(numEl);
+    if(cur){
+      const btn=document.createElement('button');
+      btn.className='day-edit-btn'+(restrCnt||hasNote?' active':'');
+      btn.title='Restrições e recados';btn.textContent='✏️';
+      btn.addEventListener('click',e=>{e.stopPropagation();openDayModal(dStr);});
+      hdr.appendChild(btn);
+    }
+    div.appendChild(hdr);
+    if(doc&&cur){
+      const chip=document.createElement('div');
+      chip.className='chip';chip.draggable=true;
+      chip.style.background=doc.color+(isOver?'':'bb');
+      chip.style.outline=isOver?'2px solid #6366f1':'none';chip.style.outlineOffset='1px';
+      chip.title=`Arraste para trocar • ${doc.phone}`;
+      chip.innerHTML=`${conflict?'<span title="Restrição violada">⚠️</span>':''}<span class="chip-name">${doc.name}</span>`;
+      chip.addEventListener('dragstart',e=>onDragStart(e,dStr,doc.id));
+      chip.addEventListener('dragend',e=>onDragEnd(e));
+      div.appendChild(chip);
+      const ph=document.createElement('div');ph.className='chip-phone';ph.textContent=doc.phone;div.appendChild(ph);
+    }
+    if(cur){
+      const inds=[];
+      if(isOver)inds.push('<span class="ind ind-override">TROCA</span>');
+      if(hasNote)inds.push('<span class="ind ind-note">📝</span>');
+      if(conflict)inds.push('<span class="ind ind-conflict">⚠️</span>');
+      if(restrCnt)inds.push(`<span class="ind ind-restrict">🚫${restrCnt}</span>`);
+      if(inds.length){const row=document.createElement('div');row.className='day-indicators';row.innerHTML=inds.join('');div.appendChild(row);}
+    }
+    body.appendChild(div);
+  });
+
+  const td=effectiveDoc(today);
+  if(td){
+    document.getElementById('oc-name').textContent=td.name;
+    document.getElementById('oc-name').style.color=td.color;
+    document.getElementById('oc-phone').textContent=td.phone;
+    const dow=today.getDay(),w=dow===0||dow===6;
+    const tag=document.getElementById('oc-type');
+    if(hasConflict(today)){tag.textContent='⚠️ Restrição violada!';tag.style.background='#7c2d1222';tag.style.color='#fca5a5';}
+    else{tag.textContent=w?'📅 Final de Semana':'📋 Dia Fixo';tag.style.background=td.color+'22';tag.style.color=td.color;}
+  }
+}
+
+function renderSidebar(){
+  const days=['','Segunda','Terça','Quarta','Quinta','Sexta'];
+  document.getElementById('doc-list').innerHTML=DOCS.map(d=>`
+    <div class="doc-row"><div class="doc-dot" style="background:${d.color}"></div>
+    <div class="doc-info"><div class="doc-name">${d.name}</div>
+    <div class="doc-meta"><span class="day-badge">${days[d.weekday]}</span> · ${d.phone}</div></div></div>`).join('');
+  document.getElementById('weekend-seq').innerHTML=WEEKEND_ORDER.map((id,i)=>{
+    const d=DOCS.find(x=>x.id===id);
+    return `<div class="seq-item"><span class="seq-num">${i+1}º</span><div class="mini-dot" style="background:${d.color}"></div><span>${d.name}</span></div>`;
+  }).join('');
+}
+</script>
+</body>
+</html>
