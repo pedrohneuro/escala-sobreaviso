@@ -131,6 +131,25 @@ header p{font-size:11px;color:var(--muted);margin-top:2px;}
 .override-info{font-size:12px;color:var(--muted);margin-bottom:12px;line-height:1.6;}
 .modal-footer{padding:12px 20px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;}
 
+/* TEAM EDITOR */
+#team-tab-people,#team-tab-weekend{max-height:60vh;overflow-y:auto;}
+.team-row{display:flex;align-items:center;gap:8px;padding:8px;border-radius:9px;background:rgba(255,255,255,.04);border:1px solid var(--border);margin-bottom:7px;flex-wrap:wrap;}
+.team-color{width:26px;height:26px;border-radius:6px;border:1px solid var(--border);padding:0;cursor:pointer;background:none;flex-shrink:0;}
+.team-in{background:#0F172A;border:1px solid var(--border);border-radius:6px;padding:6px 8px;color:var(--text);font-size:12px;outline:none;}
+.team-in:focus{border-color:var(--accent);}
+.team-name-in{flex:1;min-width:110px;font-weight:600;}
+.team-phone-in{flex:1;min-width:110px;}
+.team-day-in{width:78px;flex-shrink:0;}
+.team-del{background:#7f1d1d44;color:#fca5a5;border:1px solid #7f1d1d;border-radius:6px;width:30px;height:30px;cursor:pointer;font-size:13px;flex-shrink:0;}
+.team-del:hover{background:#7f1d1d88;}
+.team-wk-row{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.04);border:1px solid var(--border);margin-bottom:6px;}
+.team-wk-row .seq-num{font-size:11px;}
+.team-wk-name{flex:1;font-size:13px;font-weight:600;}
+.team-wk-btns{display:flex;gap:4px;}
+.team-wk-btns button{background:var(--border);border:none;color:var(--text);width:26px;height:26px;border-radius:6px;cursor:pointer;font-size:12px;}
+.team-wk-btns button:hover:not(:disabled){background:#475569;}
+.team-wk-btns button:disabled{opacity:.3;cursor:default;}
+
 .toast{position:fixed;bottom:20px;right:20px;background:#1e293b;border:1px solid var(--border);border-radius:10px;padding:9px 15px;font-size:13px;z-index:200;opacity:0;transform:translateY(8px);transition:opacity .25s,transform .25s;pointer-events:none;}
 .toast.show{opacity:1;transform:translateY(0);}
 
@@ -181,10 +200,11 @@ header p{font-size:11px;color:var(--muted);margin-top:2px;}
 <header>
   <div>
     <h1>🏥 Escala de Sobreaviso Vitória</h1>
-    <p>Arraste para trocar · ✏️ para restrições e recados</p>
+    <p>Arraste para trocar · ✏️ restrições e recados · 👥 editar equipe</p>
   </div>
   <div class="header-right">
     <div id="sync-badge" class="connecting"><span class="sync-dot"></span><span id="sync-label">Conectando...</span></div>
+    <button class="btn" onclick="openTeamModal()">👥 Equipe</button>
     <button class="btn btn-danger" onclick="resetAll()">↺ Resetar trocas</button>
     <div class="month-nav">
       <button class="btn" onclick="changeMonth(-1)">← Anterior</button>
@@ -210,8 +230,8 @@ header p{font-size:11px;color:var(--muted);margin-top:2px;}
         <div class="today-tag" id="oc-type"></div>
       </div>
     </div>
-    <div class="card"><h3>Médicos</h3><div id="doc-list"></div></div>
-    <div class="card"><h3>Rodízio — Fins de Semana</h3><div id="weekend-seq"></div></div>
+    <div class="card"><h3 style="display:flex;justify-content:space-between;align-items:center;">Médicos<button class="btn" style="padding:3px 9px;font-size:10px;" onclick="openTeamModal()">✏️ Editar</button></h3><div id="doc-list"></div></div>
+    <div class="card"><h3 style="display:flex;justify-content:space-between;align-items:center;">Rodízio — Fins de Semana<button class="btn" style="padding:3px 9px;font-size:10px;" onclick="openTeamModal();switchTeamTab('weekend')">✏️ Editar</button></h3><div id="weekend-seq"></div></div>
     <div class="card">
       <h3>Legenda</h3>
       <div style="display:flex;flex-direction:column;gap:6px;font-size:11px;color:var(--muted);">
@@ -255,24 +275,54 @@ header p{font-size:11px;color:var(--muted);margin-top:2px;}
   </div>
 </div>
 
+<div class="modal-overlay hidden" id="team-modal">
+  <div class="modal-box" style="width:520px;">
+    <div class="modal-head">
+      <h3>👥 Gerenciar equipe</h3>
+      <div class="modal-date">Edições aparecem para todos em tempo real</div>
+    </div>
+    <div class="tabs">
+      <button class="tab active" id="tt-people" onclick="switchTeamTab('people')">🧑‍⚕️ Médicos</button>
+      <button class="tab" id="tt-weekend" onclick="switchTeamTab('weekend')">🔁 Rodízio FDS</button>
+    </div>
+    <div class="tab-content active" id="team-tab-people">
+      <div id="team-list"></div>
+      <button class="btn" style="margin-top:6px;width:100%;background:var(--accent);color:#fff;" onclick="addPerson()">+ Adicionar médico</button>
+    </div>
+    <div class="tab-content" id="team-tab-weekend">
+      <p style="font-size:12px;color:var(--muted);margin-bottom:10px;">Ordem do rodízio de fins de semana. Use ▲▼ para reordenar:</p>
+      <div id="team-weekend"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeTeamModal()">Fechar</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
-const DOCS=[
+const DEFAULT_DOCS=[
   {id:'matheus', name:'Matheus Morelli', phone:'11 99915-7497',   color:'#3B82F6',weekday:1},
   {id:'leyzeane',name:'Leyzeane Marques',phone:'(11) 97670-3663', color:'#8B5CF6',weekday:2},
   {id:'jose',    name:'José Ronaldo',    phone:'(37) 99136-2001', color:'#F59E0B',weekday:3},
   {id:'haniel',  name:'Haniel',          phone:'27 99904-2636',   color:'#10B981',weekday:4},
   {id:'pedro',   name:'Pedro Soto',      phone:'(11) 94454-3443', color:'#EF4444',weekday:5},
 ];
-const WEEKEND_ORDER=['jose','pedro','haniel','matheus','leyzeane'];
+const DEFAULT_WEEKEND_ORDER=['jose','pedro','haniel','matheus','leyzeane'];
 const WEEKEND_REF=new Date(2026,5,6);
 const MONTHS_PT=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const WEEKDAYS_PT=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+const PALETTE=['#3B82F6','#8B5CF6','#F59E0B','#10B981','#EF4444','#EC4899','#14B8A6','#F97316','#6366F1','#84CC16'];
+
+// Equipe editável e sincronizada entre todos
+let DOCS=DEFAULT_DOCS.map(d=>({...d}));
+let WEEKEND_ORDER=[...DEFAULT_WEEKEND_ORDER];
 
 let overrides={}, restrictions={}, notes={};
 let db=null, dbRef=null, saveTimer=null;
 let useLS=false;
+let teamModalOpen=false, teamTab='people';
 
 // ── Firebase helpers ────────────────────────────────────────────
 function toFbRestr(obj){
@@ -285,6 +335,33 @@ function fromFbRestr(obj){
   Object.keys(obj).forEach(d=>{r[d]=Object.keys(obj[d]||{});});
   return r;
 }
+
+// Normaliza a equipe vinda do banco (aceita objeto ou array do Firebase)
+function normalizeDocs(raw){
+  let arr=Array.isArray(raw)?raw:(raw&&typeof raw==='object'?Object.values(raw):[]);
+  arr=arr.filter(d=>d&&d.id&&d.name);
+  return arr.map(d=>({
+    id:String(d.id),
+    name:String(d.name),
+    phone:d.phone?String(d.phone):'',
+    color:d.color||PALETTE[0],
+    weekday:(d.weekday>=1&&d.weekday<=5)?Number(d.weekday):null,
+  }));
+}
+function normalizeWeekend(raw,validIds){
+  let arr=Array.isArray(raw)?raw:(raw&&typeof raw==='object'?Object.values(raw):[]);
+  arr=arr.map(String).filter(id=>validIds.includes(id));
+  // garante que todo médico apareça no rodízio
+  validIds.forEach(id=>{if(!arr.includes(id))arr.push(id);});
+  return arr;
+}
+// Carrega equipe a partir dos dados sincronizados, com fallback aos padrões
+function loadTeam(data){
+  const d=normalizeDocs(data&&data.docs);
+  DOCS=d.length?d:DEFAULT_DOCS.map(x=>({...x}));
+  WEEKEND_ORDER=normalizeWeekend(data&&data.weekendOrder,DOCS.map(x=>x.id));
+}
+function newDocId(){return 'm'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);}
 
 function setSyncStatus(s){
   const badge=document.getElementById('sync-badge');
@@ -301,12 +378,14 @@ function scheduleSave(){
     localStorage.setItem('escala_overrides',JSON.stringify(overrides));
     localStorage.setItem('escala_restrictions',JSON.stringify(restrictions));
     localStorage.setItem('escala_notes',JSON.stringify(notes));
+    localStorage.setItem('escala_docs',JSON.stringify(DOCS));
+    localStorage.setItem('escala_weekend',JSON.stringify(WEEKEND_ORDER));
     return;
   }
   if(!dbRef)return;
   clearTimeout(saveTimer);
   saveTimer=setTimeout(()=>{
-    dbRef.set({overrides,restrictions:toFbRestr(restrictions),notes})
+    dbRef.set({overrides,restrictions:toFbRestr(restrictions),notes,docs:DOCS,weekendOrder:WEEKEND_ORDER})
       .catch(e=>showToast('❌ Erro ao salvar: '+e.message));
   },600);
 }
@@ -322,6 +401,9 @@ function initFirebase(config){
       overrides=data.overrides||{};
       restrictions=fromFbRestr(data.restrictions||{});
       notes=data.notes||{};
+      loadTeam(data);
+      renderSidebar();
+      if(teamModalOpen)renderTeamModal();
       render();
     });
     localStorage.setItem('escala_fb_config',JSON.stringify(config));
@@ -355,6 +437,10 @@ function useLocalStorage(){
   try{overrides=JSON.parse(localStorage.getItem('escala_overrides')||'{}');}catch{overrides={};}
   try{restrictions=JSON.parse(localStorage.getItem('escala_restrictions')||'{}');}catch{restrictions={};}
   try{notes=JSON.parse(localStorage.getItem('escala_notes')||'{}');}catch{notes={};}
+  let lsDocs=null,lsWk=null;
+  try{lsDocs=JSON.parse(localStorage.getItem('escala_docs')||'null');}catch{lsDocs=null;}
+  try{lsWk=JSON.parse(localStorage.getItem('escala_weekend')||'null');}catch{lsWk=null;}
+  loadTeam({docs:lsDocs,weekendOrder:lsWk});
   setSyncStatus('local');
   hideSetup();
   render();
@@ -571,15 +657,89 @@ function render(){
   }
 }
 
+// ── Gestão de equipe (editável e compartilhada) ─────────────────
+function openTeamModal(){teamModalOpen=true;document.getElementById('team-modal').classList.remove('hidden');switchTeamTab(teamTab);}
+function closeTeamModal(){teamModalOpen=false;document.getElementById('team-modal').classList.add('hidden');}
+function switchTeamTab(tab){
+  teamTab=tab;
+  document.getElementById('tt-people').classList.toggle('active',tab==='people');
+  document.getElementById('tt-weekend').classList.toggle('active',tab==='weekend');
+  document.getElementById('team-tab-people').classList.toggle('active',tab==='people');
+  document.getElementById('team-tab-weekend').classList.toggle('active',tab==='weekend');
+  renderTeamModal();
+}
+function renderTeamModal(){
+  if(!teamModalOpen)return;
+  if(teamTab==='people')renderTeamPeople();else renderTeamWeekend();
+}
+function renderTeamPeople(){
+  const dayOpts=v=>['<option value="0"'+(!v?' selected':'')+'>— Folga</option>']
+    .concat([1,2,3,4,5].map(n=>'<option value="'+n+'"'+(v===n?' selected':'')+'>'+['','Seg','Ter','Qua','Qui','Sex'][n]+'</option>')).join('');
+  document.getElementById('team-list').innerHTML=DOCS.map(d=>`
+    <div class="team-row">
+      <input type="color" class="team-color" value="${d.color}" onchange="updatePerson('${d.id}','color',this.value)" title="Cor">
+      <input class="team-in team-name-in" value="${escAttr(d.name)}" placeholder="Nome" onchange="updatePerson('${d.id}','name',this.value)">
+      <input class="team-in team-phone-in" value="${escAttr(d.phone)}" placeholder="Telefone" onchange="updatePerson('${d.id}','phone',this.value)">
+      <select class="team-in team-day-in" onchange="updatePerson('${d.id}','weekday',this.value)" title="Dia fixo">${dayOpts(d.weekday)}</select>
+      <button class="team-del" onclick="deletePerson('${d.id}')" title="Remover">🗑️</button>
+    </div>`).join('')||'<p style="font-size:12px;color:var(--muted);">Nenhum médico. Adicione abaixo.</p>';
+}
+function renderTeamWeekend(){
+  document.getElementById('team-weekend').innerHTML=WEEKEND_ORDER.map((id,i)=>{
+    const d=DOCS.find(x=>x.id===id);if(!d)return '';
+    return `<div class="team-wk-row">
+      <span class="seq-num">${i+1}º</span>
+      <div class="mini-dot" style="background:${d.color}"></div>
+      <span class="team-wk-name">${escHtml(d.name)}</span>
+      <div class="team-wk-btns">
+        <button onclick="moveWeekend(${i},-1)" ${i===0?'disabled':''}>▲</button>
+        <button onclick="moveWeekend(${i},1)" ${i===WEEKEND_ORDER.length-1?'disabled':''}>▼</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+function escAttr(s){return String(s||'').replace(/"/g,'&quot;').replace(/</g,'&lt;');}
+function escHtml(s){return String(s||'').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function updatePerson(id,field,value){
+  const d=DOCS.find(x=>x.id===id);if(!d)return;
+  if(field==='weekday'){const n=Number(value);d.weekday=(n>=1&&n<=5)?n:null;}
+  else d[field]=value;
+  scheduleSave();renderSidebar();render();
+}
+function addPerson(){
+  const id=newDocId();
+  DOCS.push({id,name:'Novo médico',phone:'',color:PALETTE[DOCS.length%PALETTE.length],weekday:null});
+  WEEKEND_ORDER.push(id);
+  scheduleSave();renderTeamPeople();renderSidebar();render();
+  showToast('➕ Médico adicionado');
+}
+function deletePerson(id){
+  const d=DOCS.find(x=>x.id===id);if(!d)return;
+  if(!confirm('Remover '+d.name+' da equipe?'))return;
+  DOCS=DOCS.filter(x=>x.id!==id);
+  WEEKEND_ORDER=WEEKEND_ORDER.filter(x=>x!==id);
+  Object.keys(overrides).forEach(k=>{if(overrides[k]===id)delete overrides[k];});
+  Object.keys(restrictions).forEach(k=>{restrictions[k]=(restrictions[k]||[]).filter(x=>x!==id);if(!restrictions[k].length)delete restrictions[k];});
+  scheduleSave();renderTeamModal();renderSidebar();render();
+  showToast('🗑️ '+d.name+' removido');
+}
+function moveWeekend(i,dir){
+  const j=i+dir;if(j<0||j>=WEEKEND_ORDER.length)return;
+  const a=WEEKEND_ORDER;[a[i],a[j]]=[a[j],a[i]];
+  scheduleSave();renderTeamWeekend();renderSidebar();render();
+}
+document.getElementById('team-modal').addEventListener('click',e=>{if(e.target===document.getElementById('team-modal'))closeTeamModal();});
+
 function renderSidebar(){
   const days=['','Segunda','Terça','Quarta','Quinta','Sexta'];
   document.getElementById('doc-list').innerHTML=DOCS.map(d=>`
     <div class="doc-row"><div class="doc-dot" style="background:${d.color}"></div>
-    <div class="doc-info"><div class="doc-name">${d.name}</div>
-    <div class="doc-meta"><span class="day-badge">${days[d.weekday]}</span> · ${d.phone}</div></div></div>`).join('');
+    <div class="doc-info"><div class="doc-name">${escHtml(d.name)}</div>
+    <div class="doc-meta">${d.weekday?`<span class="day-badge">${days[d.weekday]}</span> · `:''}${escHtml(d.phone)||'—'}</div></div></div>`).join('')
+    ||'<p style="font-size:12px;color:var(--muted);">Nenhum médico cadastrado.</p>';
   document.getElementById('weekend-seq').innerHTML=WEEKEND_ORDER.map((id,i)=>{
-    const d=DOCS.find(x=>x.id===id);
-    return `<div class="seq-item"><span class="seq-num">${i+1}º</span><div class="mini-dot" style="background:${d.color}"></div><span>${d.name}</span></div>`;
+    const d=DOCS.find(x=>x.id===id);if(!d)return '';
+    return `<div class="seq-item"><span class="seq-num">${i+1}º</span><div class="mini-dot" style="background:${d.color}"></div><span>${escHtml(d.name)}</span></div>`;
   }).join('');
 }
 </script>
